@@ -1,0 +1,17 @@
+# MARI preset for a local Ollama model — NEW example file, not auto-loaded and not tested on-device yet.
+# Merge these keys into MARI's own config.yaml by hand (back it up first).
+#
+# Why (unverified guesses): qwen3-coder:30b may fabricate tool calls when (a) num_ctx is too small and the
+# tool schemas get truncated (Hermes normally auto-detects it; pinning it removes the doubt), (b) ~40 tool
+# schemas overwhelm a local model, or (c) an old Ollama build can't parse qwen3-coder's XML tool format.
+
+model:
+  default: "qwen3-coder:30b"
+  provider: "custom"                    # "ollama" is an alias for custom
+  base_url: "http://localhost:11434/v1"
+  ollama_num_ctx: 32768                 # raise to 65536 only if `ollama ps` shows it still fits in memory
+
+# Only the tools MARI needs to edit its own code: read/write/patch/search + terminal.
+# (Names from cli-config.yaml.example; `hermes chat --list-tools` shows the exact set.)
+platform_toolsets:
+  cli: [file, terminal]

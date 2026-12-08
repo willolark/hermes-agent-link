@@ -1,0 +1,43 @@
+diff --git a/agent/turn_final_response.py b/agent/turn_final_response.py
+index 2a0f43b6..e83ea8bb 100644
+--- a/agent/turn_final_response.py
++++ b/agent/turn_final_response.py
+@@ -326,6 +326,30 @@ def finish_text_response(
+         # real reply; ``build_api_messages`` substitutes ``api_content`` on the wire.
+         final_msg["api_content"] = final_response
+ 
++    # Fake tool call written as reply text (small local models): nothing ran, so re-prompt instead
++    # of letting a made-up "done" become the answer (max 3 consecutive).
++    from agent.fake_toolcall_guard import FAKE_TOOLCALL_NUDGE, detect_fake_tool_call
++    _fake = (
++        None if assistant_message.tool_calls or getattr(agent, "_fake_toolcall_retries", 0) >= 3
++        else detect_fake_tool_call(final_response or "", getattr(agent, "valid_tool_names", None) or ())
++    )
++    if _fake:
++        agent._fake_toolcall_retries = getattr(agent, "_fake_toolcall_retries", 0) + 1
++        logger.warning(
++            "text-only tool call (%s %r -> %r) — re-prompting (%d/3, model=%s)",
++            _fake.kind, _fake.name, _fake.real_name, agent._fake_toolcall_retries, agent.model,
++        )
++        agent._emit_diagnostic_status(
++            f"↻ Model wrote a tool call as text (nothing ran) — re-prompting ({agent._fake_toolcall_retries}/3)"
++        )
++        final_msg["_dropped_toolcall_nudge"] = True
++        append_message(messages, final_msg)
++        append_message(messages, {"role": "user", "content": FAKE_TOOLCALL_NUDGE,
++                                  "_dropped_toolcall_nudge": True})
++        agent._session_messages = messages
++        final_response = None
++        return _verdict("continue")
++
+     # Dropped tool-call recovery (seen with Claude via gateways): finish_reason="tool_calls" with empty
+     # tool_calls would end the turn unstarted; re-prompt (max 3 CONSECUTIVE stalls).
+     if (
+@@ -359,6 +383,7 @@ def finish_text_response(
+ 
+     # Genuine turn end (no dropped-tool-call mismatch): clear stall budget.
+     agent._dropped_toolcall_retries = 0
++    agent._fake_toolcall_retries = 0
+ 
+     # Pop prefill / empty-retry scaffolding before the final response or
+     # verification follow-up; it must not become durable transcript.
